@@ -17,6 +17,17 @@ npm pack "node-win-x64@$node_version" --pack-destination "$work" --silent
 tar -xOzf "$work/node-win-x64-$node_version.tgz" package/bin/node.exe > "$work/payload/node.exe"
 curl -fsSL "https://raw.githubusercontent.com/nodejs/node/v$node_version/LICENSE" -o "$work/payload/NODE-LICENSE.txt"
 
+webview_version=1.0.2903.40
+webview_url="https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$webview_version/microsoft.web.webview2.$webview_version.nupkg"
+mkdir -p "$work/payload/webview"
+curl -fsSL "$webview_url" -o "$work/webview.nupkg"
+for component in Core Wpf; do
+    unzip -p "$work/webview.nupkg" "lib/net462/Microsoft.Web.WebView2.$component.dll" > "$work/payload/webview/Microsoft.Web.WebView2.$component.dll"
+done
+unzip -p "$work/webview.nupkg" runtimes/win-x64/native/WebView2Loader.dll > "$work/payload/webview/WebView2Loader.dll"
+unzip -p "$work/webview.nupkg" LICENSE.txt > "$work/payload/webview/LICENSE.txt"
+curl -fsSL 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -o "$work/payload/webview/MicrosoftEdgeWebview2Setup.exe"
+
 encode() {
     python3 - "$1" "$work/command.h" <<'PY'
 from pathlib import Path
