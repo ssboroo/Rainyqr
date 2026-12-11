@@ -5,7 +5,7 @@ const manage = byId('manage-dialog');
 const feedback = byId('feedback');
 const labels = {
   open: 'QR нээсэн', preview: 'PDF үзсэн', download: 'PDF татсан', login: 'Админ нэвтрэлт',
-  upload: 'PDF оруулсан', rename: 'Нэр сольсон', delete: 'PDF устгасан',
+  email: 'Имэйл илгээсэн', upload: 'PDF оруулсан', rename: 'Нэр сольсон', delete: 'PDF устгасан',
   revoke: 'QR хүчингүй болгосон', rotate: 'QR сольсон', settings: 'QR тохиргоо',
   active: 'Идэвхтэй', revoked: 'Хүчингүй', expired: 'Хугацаа дууссан', limit: 'Таталтын хязгаарт хүрсэн'
 };
@@ -101,6 +101,10 @@ async function showDocument(id) {
   form.elements.maxDownloads.value = doc.max_downloads ?? '';
   for (const button of form.querySelectorAll('button')) button.disabled = state.demoEnds <= Date.now();
   byId('revoke').disabled = doc.status === 'revoked';
+  byId('qr-title').textContent = doc.name;
+  byId('email-form').reset();
+  byId('email-form').hidden = !state.mailFrom;
+  byId('mail-from').textContent = state.mailFrom ? 'Илгээгч · ' + state.mailFrom : 'Байгууллагын SMTP тохиргоо шаардлагатай.';
   const area = byId('qr-area');
   area.hidden = true;
   if (!manage.open) manage.showModal();
@@ -110,6 +114,9 @@ async function showDocument(id) {
     byId('qr-image').src = link.png;
     byId('qr-open').href = link.url;
     byId('qr-download').href = link.png;
+    const message = 'PDF баримт · ' + doc.name;
+    byId('share-viber').href = 'viber://forward?text=' + encodeURIComponent(message + '\n' + link.url);
+    byId('share-telegram').href = 'https://t.me/share/url?' + new URLSearchParams({ url: link.url, text: message });
     area.hidden = false;
   }
 }
@@ -184,6 +191,47 @@ byId('delete').onclick = () => {
     await refresh();
   }, manage);
 };
+submit('email-form', async form => {
+  const id = selected;
+  await api('/documents/' + id + '/email', 'POST', Object.fromEntries(new FormData(form)));
+  if (id === selected) {
+    form.reset();
+    inform('Имэйлийг SMTP сервер хүлээн авлаа.', manage);
+  }
+}, manage);
+byId('qr-card-download').onclick = () => run(async () => {
+  const qr = byId('qr-image');
+  const logo = byId('qr-company').previousElementSibling;
+  await qr.decode();
+  const canvas = Object.assign(document.createElement('canvas'), { width: 720, height: 840 });
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, 720, 840);
+  ctx.fillStyle = '#111f36';
+  ctx.fillRect(0, 0, 720, 110);
+  if (logo.complete && logo.naturalWidth) {
+    const scale = 60 / Math.max(logo.naturalWidth, logo.naturalHeight);
+    ctx.drawImage(logo, 32, 25, logo.naturalWidth * scale, logo.naturalHeight * scale);
+  }
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold 30px system-ui';
+  ctx.fillText(byId('qr-company').textContent, 112, 67, 570);
+  ctx.fillStyle = '#111f36';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 30px system-ui';
+  ctx.fillText(byId('qr-title').textContent, 360, 170, 640);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(qr, 80, 190, 560, 560);
+  ctx.fillStyle = '#536780';
+  ctx.font = '25px system-ui';
+  ctx.fillText('Камераар уншуулж PDF нээнэ үү', 360, 792, 640);
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('QR карт үүсгэж чадсангүй.');
+  const url = URL.createObjectURL(blob);
+  const link = Object.assign(document.createElement('a'), { href: url, download: 'rainy-qr-card.png' });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}, manage);
 byId('copy-link').onclick = () => run(async () => {
   try {
     await navigator.clipboard.writeText(byId('qr-open').href);
@@ -202,7 +250,7 @@ byId('logout').onclick = () => run(async () => {
   location.reload();
 });
 for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => button.closest('dialog').close();
-request('/api/brand').then(brand => { byId('organization').textContent = brand.organization; }).catch(() => {});
+request('/api/brand').then(brand => { byId('organization').textContent = brand.organization; byId('qr-company').textContent = brand.organization; }).catch(() => {});
 refresh().catch(error => {
   byId('login').hidden = false;
   if (error.status !== 401) inform(error.message);

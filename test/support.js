@@ -27,7 +27,7 @@ export function pdf() {
     'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + content.length + '\n%%EOF\n');
 }
 
-export async function startServer() {
+export async function startServer(overrides = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'rainyqr-'));
   const socket = createServer();
   await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve));
@@ -49,7 +49,8 @@ export async function startServer() {
       ...process.env, HOST: '127.0.0.1', TRUST_PROXY: '', NODE_ENV: 'test', PORT: String(port),
       PUBLIC_ORIGIN: url, SQLITE_PATH: db, DATABASE_URL: isolatedUrl?.href || '', ORGANIZATION_LOGO_PNG: '',
       ADMIN_USERNAME: 'admin', QR_KEY: randomBytes(32).toString('hex'),
-      ADMIN_PASSWORD_HASH: salt.toString('hex') + ':' + scryptSync(password, salt, 64).toString('hex')
+      ADMIN_PASSWORD_HASH: salt.toString('hex') + ':' + scryptSync(password, salt, 64).toString('hex'),
+      ...overrides
     },
     stdio: ['ignore', 'ignore', 'pipe']
   });

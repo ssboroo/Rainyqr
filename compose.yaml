@@ -9,6 +9,11 @@ services:
       ADMIN_PASSWORD_HASH: ${ADMIN_PASSWORD_HASH:?Set ADMIN_PASSWORD_HASH}
       QR_KEY: ${QR_KEY:?Set QR_KEY}
       ORGANIZATION_NAME: ${ORGANIZATION_NAME:-RAINY QR Secure}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM: ${SMTP_FROM:-}
     volumes:
       - demo-data:/app/data
     healthcheck:

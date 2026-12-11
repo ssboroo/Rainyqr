@@ -17,4 +17,4 @@ PDF signature шалгалт нь malware шинжилгээ хийхгүй. Д�
 
 ## Лиценз
 
-Шалгасан 122 npm dependency MIT, ISC, Apache-2.0 болон BSD-3-Clause лицензтэй. Хувилбарууд package-lock.json-д түгжигдсэн. Хувилбар шинэчлэх бүрд шууд ба дам dependency-ийн лицензийг шалгана. Node, PostgreSQL, Nginx нь тусдаа runtime.
+Шалгасан npm dependency MIT, ISC, Apache-2.0, BSD-3-Clause болон MIT-0 лицензтэй. Хувилбарууд package-lock.json-д түгжигдсэн. Хувилбар шинэчлэх бүрд шууд ба дам dependency-ийн лицензийг шалгана. Node, PostgreSQL, Nginx нь тусдаа runtime.

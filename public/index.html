@@ -72,10 +72,34 @@
   <div class="actions"><a class="button" id="admin-preview" target="_blank" rel="noopener">PDF үзэх ↗</a></div>
   <form id="rename-form"><label>Баримтын нэр<input name="name" required maxlength="180"></label><button>Нэр хадгалах</button></form>
   <section class="qr-area" id="qr-area" hidden>
-    <img id="qr-image" alt="Баримтын QR код" width="158" height="158">
-    <div><p>QR эсвэл холбоосыг авсан хүн бүр баримтыг үзэж, татаж чадна. Холбоосыг цааш дамжуулах боломжтой.</p>
-      <a id="qr-open" target="_blank" rel="noopener">Нийтийн хуудсыг нээх ↗</a>
-      <div class="actions"><a class="button" id="qr-download" download="rainy-qr.png">PNG татах</a><button id="copy-link">Холбоос хуулах</button></div>
+    <div class="qr-card">
+      <div class="qr-brand"><img src="/logo" alt=""><strong id="qr-company">RAINY QR Secure</strong></div>
+      <p id="qr-title"></p>
+      <img id="qr-image" alt="Баримтын QR код" width="208" height="208">
+      <p class="qr-caption">Камераар уншуулж PDF нээнэ үү</p>
+    </div>
+    <div class="qr-share">
+      <h3>QR хуваалцах</h3>
+      <p>Холбоосыг авсан хүн бүр баримтыг үзэж, татах боломжтой.</p>
+      <div class="actions">
+        <button class="primary" id="qr-card-download">QR карт татах</button>
+        <a class="button" id="qr-download" download="rainy-qr.png">QR PNG</a>
+        <button id="copy-link">Холбоос хуулах</button>
+      </div>
+      <div class="actions">
+        <a class="button viber" id="share-viber">Viber</a>
+        <a class="button telegram" id="share-telegram" target="_blank" rel="noopener noreferrer">Telegram</a>
+        <a id="qr-open" target="_blank" rel="noopener noreferrer">PDF хуудас ↗</a>
+      </div>
+      <details id="email-details">
+        <summary>Байгууллагын имэйлээр илгээх</summary>
+        <p id="mail-from" class="muted"></p>
+        <form id="email-form">
+          <label>Хүлээн авагчийн имэйл<input name="to" type="email" required maxlength="254"></label>
+          <label>Зурвас <span class="muted">(сонголтоор)</span><textarea name="message" maxlength="1000" rows="2"></textarea></label>
+          <button class="primary">Имэйл илгээх</button>
+        </form>
+      </details>
     </div>
   </section>
   <form id="settings-form">

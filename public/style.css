@@ -77,3 +77,18 @@ input{width:100%;min-width:0;font:inherit;color:inherit;border:1px solid #bdcbdb
   .reader-title{align-items:flex-start!important;flex-direction:column}
   .reader iframe{min-height:300px}
 }
+#manage-dialog{width:min(800px,calc(100% - 1.5rem))}
+.qr-area{display:grid;grid-template-columns:minmax(225px,.9fr) minmax(0,1.1fr);gap:1rem;align-items:start;padding:1rem;background:#eef3fa}
+.qr-card{border:1px solid #ccd9ea;border-radius:14px;overflow:hidden;text-align:center;background:#fff}
+.qr-brand{display:flex;align-items:center;justify-content:center;gap:.55rem;color:white;background:var(--navy);padding:.75rem;overflow-wrap:anywhere}
+.qr-card .qr-brand img{width:30px;height:30px;object-fit:contain;background:transparent}
+.qr-card #qr-image{display:block;margin:auto;width:208px;height:auto;max-width:100%;image-rendering:pixelated}
+.qr-card #qr-title{font-weight:750;padding:0 .65rem;overflow-wrap:anywhere}
+.qr-card .qr-caption{color:var(--muted);padding:0 .6rem}
+.qr-share h3{margin:.2rem 0;font-size:1rem}
+.qr-share .actions{align-items:center}
+.qr-share .viber{color:#6343a3;border-color:#d6c8ee}
+.qr-share .telegram{color:#126997;border-color:#b2d9ef}
+.qr-share summary{cursor:pointer;font-weight:700}
+textarea{width:100%;resize:vertical;font:inherit;color:inherit;border:1px solid #bdcbdb;border-radius:8px;padding:.58rem}
+@media(max-width:650px){.qr-area{grid-template-columns:1fr}}

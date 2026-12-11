@@ -6,6 +6,7 @@ import { createHash, createCipheriv, createDecipheriv, randomBytes, randomUUID, 
 import { promisify } from 'node:util';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { mailer, mailFrom, organization, validMailbox } from './mail.ts';
 import { openDatabase } from './db.ts';
 
 const app = express();
@@ -155,7 +156,7 @@ app.get('/api/admin/state', async (_req, res) => {
     const documents = await query('SELECT d.id, d.name, d.size, d.checksum, d.created, l.expires, l.max_downloads, l.downloads, l.revoked FROM documents d JOIN links l ON l.document_id=d.id ORDER BY d.created DESC');
     const logs = await query('SELECT * FROM events ORDER BY occurred DESC, id DESC LIMIT 100');
     const totals = await query("SELECT action, COUNT(*) AS count FROM events WHERE success=1 AND action IN ('open','download') GROUP BY action");
-    return { csrf: res.locals.session.csrf, demoEnds: Number(demo.started) + 30 * time, documents: documents.map(doc => ({ ...doc, status: linkStatus(doc) })), logs, totals: Object.fromEntries(totals.map(row => [row.action, Number(row.count)])) };
+    return { mailFrom: mailer ? mailFrom : null, csrf: res.locals.session.csrf, demoEnds: Number(demo.started) + 30 * time, documents: documents.map(doc => ({ ...doc, status: linkStatus(doc) })), logs, totals: Object.fromEntries(totals.map(row => [row.action, Number(row.count)])) };
   });
   res.json(state);
 });
@@ -209,11 +210,48 @@ app.delete('/api/admin/documents/:id', async (req, res) => {
   res.sendStatus(found ? 204 : 404);
 });
 
+const qrOptions = { width: 560, margin: 4, errorCorrectionLevel: 'M' as const, color: { dark: '#111f36', light: '#ffffff' } };
+const linkURL = link => new URL('/d/' + unseal(link.sealed), origin).href;
+
 app.get('/api/admin/documents/:id/link', async (req, res) => {
   const [link] = await transaction(query => query('SELECT * FROM links WHERE document_id=?', req.params.id));
   if (!link || linkStatus(link) !== 'active') return res.status(404).json({ error: 'Идэвхтэй QR олдсонгүй.' });
-  const url = new URL('/d/' + unseal(link.sealed), origin).href;
-  res.json({ url, png: await QRCode.toDataURL(url, { width: 480, margin: 4, errorCorrectionLevel: 'M' }) });
+  const url = linkURL(link);
+  res.json({ url, png: await QRCode.toDataURL(url, qrOptions) });
+});
+
+app.post('/api/admin/documents/:id/email', rate(60000, 5), async (req, res) => {
+  if (!mailer) return res.status(503).json({ error: 'Байгууллагын имэйл илгээгч тохируулагдаагүй байна.' });
+  const { to, message } = req.body || {};
+  if (!validMailbox(to) || (message !== undefined && (typeof message !== 'string' || message.length > 1000))) {
+    return res.status(400).json({ error: 'Нэг имэйл хаяг, 1000 хүртэл тэмдэгттэй зурвас оруулна уу.' });
+  }
+  const [doc] = await transaction(query => query(
+    'SELECT d.name, l.* FROM documents d JOIN links l ON l.document_id=d.id WHERE d.id=?', req.params.id
+  ));
+  if (linkStatus(doc) !== 'active') return res.status(409).json({ error: 'Идэвхтэй QR шаардлагатай.' });
+  const url = linkURL(doc);
+  const text = [message?.trim(), organization + ' · ' + doc.name, url, 'Энэ QR холбоосыг авсан хүн бүр баримтыг үзэх боломжтой.'].filter(Boolean).join('\n\n');
+  let accepted = false;
+  try {
+    const result = await mailer.sendMail({
+      from: { name: organization, address: mailFrom },
+      to: { name: '', address: to },
+      subject: 'PDF баримт · ' + doc.name,
+      text,
+      attachments: [{ filename: 'rainy-qr.png', content: await QRCode.toBuffer(url, qrOptions), contentType: 'image/png' }]
+    });
+    accepted = result.accepted.length === 1;
+  } catch (error) {
+    console.error('SMTP send failed', error.code || error.name);
+  }
+  try {
+    await transaction(query => event(query, req, doc.name, 'email', accepted));
+  } catch (error) {
+    console.error('Mail audit failed', error.code || error.name);
+  }
+  if (!accepted) return res.status(502).json({ error: 'SMTP сервер имэйлийг хүлээн авсан эсэхийг баталгаажуулж чадсангүй.' });
+  res.sendStatus(204);
 });
 
 app.post('/api/admin/documents/:id/link', async (req, res) => {
@@ -287,7 +325,7 @@ app.get('/api/public/:token/:action', rate(60000, 120), async (req, res) => {
 });
 
 app.get('/logo', (_req, res) => res.type('png').send(brand));
-app.get('/api/brand', (_req, res) => res.json({ organization: env.ORGANIZATION_NAME || 'RAINY QR Secure' }));
+app.get('/api/brand', (_req, res) => res.json({ organization: organization }));
 app.get('/healthz', (_req, res) => res.json({ status: 'ok' }));
 app.get('/d/:token', (_req, res) => res.sendFile(publicPath + 'viewer.html'));
 app.use(express.static(publicPath, { etag: false }));
