@@ -1,0 +1,42 @@
+name: Build Windows installer
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/windows-release.yml'
+permissions:
+  contents: write
+concurrency: windows-release
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+      - name: Build Windows x64
+        shell: bash
+        run: |
+          npm install --prefix "$RUNNER_TEMP/rainy-zig" @oven/zig-linux-x64@0.12.0-dev.1286
+          installer="$RUNNER_TEMP/RAINY-QR-Secure-Obsidian-Setup-x64.exe"
+          ZIG="$RUNNER_TEMP/rainy-zig/node_modules/@oven/zig-linux-x64/zig" windows/build-installer.sh "$installer"
+          (cd "$RUNNER_TEMP" && sha256sum "$(basename "$installer")" > SHA256SUMS.txt)
+      - name: Publish installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag=v1.0.0-obsidian
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists."
+            exit 0
+          fi
+          gh release create "$tag" \
+            "$RUNNER_TEMP/RAINY-QR-Secure-Obsidian-Setup-x64.exe" "$RUNNER_TEMP/SHA256SUMS.txt" \
+            --target "$GITHUB_SHA" --title "RAINY QR Secure · Obsidian" \
+            --notes "Windows 10/11 x64. Unsigned Windows installer. The app uses Microsoft Edge WebView2."
