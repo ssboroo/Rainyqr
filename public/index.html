@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RAINY QR Secure</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/admin.js"></script>
+</head>
+<body>
+<section id="login" class="login-card" hidden>
+  <div class="brand"><img src="/logo" alt=""><div>RAINY QR <small>SECURE</small></div></div>
+  <h1>Админ нэвтрэх</h1>
+  <form id="login-form">
+    <label>Нэвтрэх нэр<input name="username" autocomplete="username" required></label>
+    <label>Нууц үг<input name="password" type="password" autocomplete="current-password" required></label>
+    <button class="primary">Нэвтрэх</button>
+  </form>
+</section>
+<div id="dashboard" class="layout" hidden>
+  <aside class="sidebar">
+    <div class="brand"><img src="/logo" alt=""><div>RAINY QR <small>SECURE</small></div></div>
+    <nav aria-label="Үндсэн цэс">
+      <a href="#overview">Хяналтын самбар</a>
+      <a href="#documents">PDF баримтууд</a>
+      <a href="#activity">Хандалтын бүртгэл</a>
+    </nav>
+    <div class="sidebar-footer"><span class="demo">FREE DEMO</span><button id="logout">Гарах</button></div>
+  </aside>
+  <main class="workspace" id="overview">
+    <header class="page-header"><div><p id="organization"></p><h1>Хяналтын самбар</h1></div><button class="primary" id="add">＋ PDF оруулах</button></header>
+    <p id="demo-info" class="notice"></p>
+    <section class="metrics" aria-label="Ерөнхий үзүүлэлт">
+      <div><span>Нийт PDF</span><strong id="pdf-total">0</strong></div>
+      <div><span>Идэвхтэй QR</span><strong id="qr-total">0</strong></div>
+      <div><span>Нийт хандалт</span><strong id="open-total">0</strong></div>
+      <div><span>Нийт таталт</span><strong id="download-total">0</strong></div>
+    </section>
+    <section class="panel" id="documents">
+      <header><h2>PDF баримтууд</h2><span id="capacity" class="muted"></span></header>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Баримтын нэр</th><th>Хэмжээ</th><th>Оруулсан</th><th>QR төлөв</th><th>Үйлдэл</th></tr></thead>
+        <tbody id="document-rows"></tbody>
+      </table></div>
+      <p id="empty-documents" class="empty">Эхний PDF баримтаа оруулна уу.</p>
+    </section>
+    <section class="panel" id="activity">
+      <header><div><h2>Хандалтын бүртгэл</h2><p class="muted">Сүүлийн 100 үйлдэл. IP болон төхөөрөмжийн мэдээллээр хүнийг таних боломжгүй.</p></div><button id="refresh">Шинэчлэх</button></header>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Огноо, цаг</th><th>PDF нэр</th><th>Үйлдэл</th><th>Төлөв</th><th>IP</th><th>Браузер / төхөөрөмж</th></tr></thead>
+        <tbody id="event-rows"></tbody>
+      </table></div>
+      <p id="empty-events" class="empty">Үйлдэл бүртгэгдээгүй байна.</p>
+    </section>
+  </main>
+</div>
+<dialog id="upload-dialog">
+  <header><h2>PDF оруулах</h2><button type="button" data-close aria-label="Хаах">×</button></header>
+  <p class="muted">10 MB хүртэлх PDF сонгоно уу. Демо орчинд нууц баримт бүү оруулаарай.</p>
+  <form id="upload-form">
+    <label>PDF файл<input type="file" name="pdf" accept="application/pdf,.pdf" required></label>
+    <label>QR дуусах огноо, цаг<input type="datetime-local" name="expires"></label>
+    <label>Таталтын дээд тоо<input type="number" name="maxDownloads" min="1" max="1000000" placeholder="Хязгааргүй"></label>
+    <button class="primary">Оруулж QR үүсгэх</button>
+  </form>
+  <p class="message" role="status"></p>
+</dialog>
+<dialog id="manage-dialog">
+  <header><h2>Баримт ба QR</h2><button type="button" data-close aria-label="Хаах">×</button></header>
+  <p id="managed-info"></p>
+  <details><summary>SHA-256 checksum</summary><code id="checksum"></code></details>
+  <div class="actions"><a class="button" id="admin-preview" target="_blank" rel="noopener">PDF үзэх ↗</a></div>
+  <form id="rename-form"><label>Баримтын нэр<input name="name" required maxlength="180"></label><button>Нэр хадгалах</button></form>
+  <section class="qr-area" id="qr-area" hidden>
+    <img id="qr-image" alt="Баримтын QR код" width="158" height="158">
+    <div><p>QR эсвэл холбоосыг авсан хүн бүр баримтыг үзэж, татаж чадна. Холбоосыг цааш дамжуулах боломжтой.</p>
+      <a id="qr-open" target="_blank" rel="noopener">Нийтийн хуудсыг нээх ↗</a>
+      <div class="actions"><a class="button" id="qr-download" download="rainy-qr.png">PNG татах</a><button id="copy-link">Холбоос хуулах</button></div>
+    </div>
+  </section>
+  <form id="settings-form">
+    <label>QR дуусах огноо, цаг<input type="datetime-local" name="expires"></label>
+    <label>Таталтын дээд тоо<input type="number" name="maxDownloads" min="1" max="1000000" placeholder="Хязгааргүй"></label>
+    <div class="actions"><button name="action" value="settings">Тохиргоо хадгалах</button><button name="action" value="rotate">Дахин QR үүсгэх</button></div>
+  </form>
+  <div class="actions"><button class="danger" id="revoke">QR хүчингүй болгох</button><button class="danger" id="delete">PDF устгах</button></div>
+  <p class="message" role="status"></p>
+</dialog>
+<div id="feedback" class="toast" role="status" hidden></div>
+</body>
+</html>

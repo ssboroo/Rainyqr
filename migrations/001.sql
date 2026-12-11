@@ -1,0 +1,31 @@
+CREATE TABLE IF NOT EXISTS demo (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  started BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS documents (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  checksum TEXT NOT NULL,
+  pdf BYTEA NOT NULL,
+  created BIGINT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS links (
+  document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+  hash TEXT UNIQUE NOT NULL,
+  sealed TEXT NOT NULL,
+  expires BIGINT,
+  max_downloads INTEGER,
+  downloads INTEGER NOT NULL DEFAULT 0,
+  revoked INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS events (
+  id TEXT PRIMARY KEY,
+  occurred BIGINT NOT NULL,
+  document_name TEXT NOT NULL,
+  action TEXT NOT NULL,
+  success INTEGER NOT NULL,
+  ip TEXT NOT NULL,
+  agent TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS events_occurred ON events(occurred);

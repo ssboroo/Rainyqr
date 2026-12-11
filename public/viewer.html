@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="mn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF баримт · RAINY QR Secure</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/viewer.js"></script>
+</head>
+<body class="viewer">
+<header class="viewer-top"><div class="brand"><img src="/logo" alt=""><div id="viewer-org">RAINY QR Secure</div></div><span class="demo">FREE DEMO</span></header>
+<main class="reader">
+  <p id="viewer-message" class="notice" role="status">Баримтыг нээж байна…</p>
+  <article id="reader-document" class="panel" hidden>
+    <header class="reader-title">
+      <div><span class="pill">PDF баримт</span><h1 id="viewer-name"></h1><p id="viewer-meta" class="muted"></p></div>
+      <button class="primary" id="viewer-download">↓ PDF татах</button>
+    </header>
+    <p class="reader-links"><a id="viewer-open" target="_blank" rel="noopener">PDF-г шинэ цонхонд нээх ↗</a></p>
+    <iframe id="viewer-frame" title="PDF баримтыг урьдчилж харах"></iframe>
+    <footer>Энэ холбоосыг авсан хүн бүр ашиглах боломжтой. Серверээс PDF авахад сүлжээ хэрэгтэй. Өмнө татсан файлыг офлайнаар нээж болно.</footer>
+  </article>
+</main>
+</body>
+</html>
