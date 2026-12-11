@@ -12,7 +12,7 @@ mkdir -p "$work/payload" "$(dirname "$output")"
 cp -R migrations public src "$work/payload/"
 cp package*.json "$work/payload/"
 cp windows/desktop.ps1 "$work/payload/"
-npm ci --prefix "$work/payload" --omit=dev --ignore-scripts --no-audit --no-fund
+npm ci --prefix "$work/payload" --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund
 npm pack "node-win-x64@$node_version" --pack-destination "$work" --silent
 tar -xOzf "$work/node-win-x64-$node_version.tgz" package/bin/node.exe > "$work/payload/node.exe"
 curl -fsSL "https://raw.githubusercontent.com/nodejs/node/v$node_version/LICENSE" -o "$work/payload/NODE-LICENSE.txt"

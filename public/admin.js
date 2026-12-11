@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 import { byId, date, size, request } from './common.js';
 
 const upload = byId('upload-dialog');
@@ -40,44 +41,186 @@ function addCell(row, text) {
   return cell;
 }
 
+const pages = {
+  overview: ['Хяналтын самбар', 'Баримт, QR хандалт болон таталтын ерөнхий төлөв.'],
+  documents: ['Баримт бичиг', 'PDF сан болон баримтын хандалтыг удирдах.'],
+  qr: ['QR удирдлага', 'Баримтын QR холбоосыг үүсгэх, түгээх, хүчингүй болгох.'],
+  activity: ['Хандалтын бүртгэл', 'PDF болон админ үйлдлийн түүх.'],
+  security: ['Аюулгүй байдал', 'Холболт, хуваалцсан хандалт ба бүрэн бүтэн байдлын төлөв.'],
+  settings: ['Тохиргоо', 'Байгууллагын мэдээлэл, илгээгч болон графикийн сонголт.']
+};
+const storageKey = 'rainy-chart-period';
+const nav = document.querySelector('.sidebar nav');
+const menuToggle = byId('menu-toggle');
+const defaultPeriod = byId('default-period');
+const period = byId('chart-period');
+try {
+  if (localStorage.getItem(storageKey) === '30') period.value = defaultPeriod.value = '30';
+} catch {}
+
+function route() {
+  const hash = location.hash.slice(1);
+  const page = Object.hasOwn(pages, hash) ? hash : 'overview';
+  byId('breadcrumb').textContent = pages[page][0];
+  byId('page-title').textContent = pages[page][0];
+  byId('page-description').textContent = pages[page][1];
+  for (const panel of document.querySelectorAll('[data-page]')) panel.hidden = !panel.dataset.page.split(' ').includes(page);
+  for (const link of nav.querySelectorAll('a')) {
+    if (link.hash === '#' + page) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  menuToggle.setAttribute('aria-expanded', 'false');
+  byId('sidebar').classList.remove('menu-open');
+  window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', route);
+menuToggle.onclick = () => {
+  const open = byId('sidebar').classList.toggle('menu-open');
+  menuToggle.setAttribute('aria-expanded', String(open));
+};
+route();
+
+function drawChart() {
+  if (!state) return;
+  const plot = byId('chart');
+  const rows = byId('chart-rows');
+  plot.replaceChildren();
+  rows.replaceChildren();
+  const today = Math.floor(Date.now() / 86400000);
+  const days = Array.from({ length: Number(period.value) }, (_, index) => {
+    const key = today - Number(period.value) + index + 1;
+    const stamp = new Date(key * 86400000).toISOString().slice(0, 10);
+    const items = state.activity.filter(item => item.day === key);
+    return { stamp, open: items.find(item => item.action === 'open')?.count || 0, download: items.find(item => item.action === 'download')?.count || 0 };
+  });
+  const peak = Math.max(1, ...days.flatMap(day => [day.open, day.download]));
+  plot.classList.toggle('dense', days.length > 7);
+  for (const [index, day] of days.entries()) {
+    const series = document.createElement('div');
+    series.className = 'chart-day';
+    series.title = day.stamp + ' · ' + day.open + ' хандалт · ' + day.download + ' таталт';
+    const bars = document.createElement('div');
+    bars.className = 'chart-bars';
+    for (const action of ['open', 'download']) {
+      const bar = document.createElement('span');
+      bar.className = 'bar ' + action;
+      bar.style.setProperty('--height', (day[action] / peak * 100) + '%');
+      bars.append(bar);
+    }
+    const label = document.createElement('span');
+    label.className = 'chart-label';
+    if (days.length <= 7 || [1, 10, 19, 28].includes(index)) label.textContent = day.stamp.slice(5).replace('-', '.');
+    series.append(bars, label);
+    plot.append(series);
+    const row = rows.insertRow();
+    for (const value of [day.stamp, day.open, day.download]) addCell(row, value);
+  }
+  plot.setAttribute('aria-label', period.value + ' хоногийн хандалт ба таталт. Тоон мэдээлэл хэсгээс дэлгэрэнгүй харна уу.');
+}
+period.onchange = drawChart;
+defaultPeriod.onchange = () => {
+  period.value = defaultPeriod.value;
+  try { localStorage.setItem(storageKey, defaultPeriod.value); } catch {}
+  drawChart();
+  inform('Графикийн үндсэн хугацааг хадгаллаа.');
+};
+
+function renderDocuments() {
+  if (!state) return;
+  const rows = byId('document-rows');
+  const query = byId('document-search').value.trim().toLocaleLowerCase();
+  const documents = state.documents.filter(doc => doc.name.toLocaleLowerCase().includes(query));
+  rows.replaceChildren();
+  const empty = byId('empty-documents');
+  empty.hidden = documents.length > 0;
+  empty.textContent = query ? 'Хайлтад тохирох баримт олдсонгүй.' : 'Эхний PDF баримтаа оруулна уу.';
+  for (const doc of documents) {
+    const row = rows.insertRow();
+    const name = addCell(row, doc.name);
+    name.className = 'document-name';
+    name.prepend(icon('file'));
+    addCell(row, size(doc.size));
+    addCell(row, date(doc.created));
+    const status = document.createElement('span');
+    status.className = 'pill ' + (doc.status === 'active' ? 'positive' : 'status-' + doc.status);
+    status.textContent = labels[doc.status];
+    row.insertCell().append(status);
+    addCell(row, doc.access_count ?? '—');
+    addCell(row, doc.download_count ?? '—');
+    const actions = document.createElement('details');
+    actions.className = 'row-actions';
+    const trigger = document.createElement('summary');
+    trigger.setAttribute('aria-label', doc.name + ' үйлдлүүд');
+    trigger.append(icon('more'));
+    const menu = document.createElement('div');
+    menu.className = 'row-menu';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'Удирдах';
+    button.addEventListener('click', () => {
+      actions.open = false;
+      run(() => showDocument(doc.id), manage);
+    });
+    const preview = document.createElement('a');
+    preview.textContent = 'PDF үзэх';
+    preview.target = '_blank';
+    preview.rel = 'noopener';
+    preview.href = '/api/admin/documents/' + doc.id + '/preview';
+    menu.append(button, preview);
+    actions.append(trigger, menu);
+    row.insertCell().append(actions);
+  }
+}
+byId('document-search').oninput = renderDocuments;
+document.addEventListener('click', event => {
+  for (const menu of document.querySelectorAll('.row-actions[open]')) if (!menu.contains(event.target)) menu.open = false;
+});
+byId('qr-select-form').onsubmit = event => {
+  event.preventDefault();
+  const id = byId('qr-select').value;
+  if (id) run(() => showDocument(id), manage);
+};
+
 async function refresh() {
   state = await api('/state');
   byId('login').hidden = true;
   byId('dashboard').hidden = false;
+  byId('loading').hidden = true;
   const expired = state.demoEnds <= Date.now();
-  byId('demo-info').textContent = (expired ? 'Demo хугацаа дууссан. Шинэ QR үүсгэх боломжгүй. ' :
-    'Demo хүчинтэй хугацаа ' + date(state.demoEnds) + '. ') + 'Демо орчинд нууц баримт ашиглахгүй байхыг анхаарна уу.';
+  byId('demo-info').textContent = (expired ? 'Демо хугацаа дууссан. Шинэ QR үүсгэх боломжгүй. ' :
+    'Демо хүчинтэй хугацаа ' + date(state.demoEnds) + '. ') + 'Демо орчинд нууц баримт ашиглахгүй байхыг анхаарна уу.';
   byId('add').disabled = expired || state.documents.length >= 5;
   byId('pdf-total').textContent = state.documents.length;
   byId('qr-total').textContent = state.documents.filter(doc => doc.status === 'active').length;
   byId('open-total').textContent = state.totals.open || 0;
   byId('download-total').textContent = state.totals.download || 0;
-  byId('capacity').textContent = state.documents.length + ' / 5 PDF';
-  const rows = byId('document-rows');
-  rows.replaceChildren();
-  byId('empty-documents').hidden = state.documents.length > 0;
-  for (const doc of state.documents) {
-    const row = rows.insertRow();
-    const name = addCell(row, doc.name);
-    name.className = 'document-name';
-    addCell(row, size(doc.size));
-    addCell(row, date(doc.created));
-    const status = document.createElement('span');
-    status.className = 'pill ' + (doc.status === 'active' ? 'positive' : '');
-    status.textContent = labels[doc.status];
-    row.insertCell().append(status);
-    const button = document.createElement('button');
-    button.textContent = 'Удирдах';
-    button.addEventListener('click', () => run(() => showDocument(doc.id), manage));
-    row.insertCell().append(button);
-  }
+  byId('capacity').textContent = state.documents.length + ' / 5 PDF · Баримт тус бүрийн тоолуур шинэчлэлтээс хойших мэдээлэл.';
+  byId('settings-email').textContent = state.mailFrom || 'Тохируулаагүй';
+  byId('connection-status').textContent = location.protocol === 'https:' ? 'HTTPS холболт идэвхтэй' : 'HTTP холболт · Локал демо';
+  const select = byId('qr-select');
+  const previous = select.value;
+  select.replaceChildren(new Option('Баримт сонгоно уу', ''), ...state.documents.map(doc => new Option(doc.name + ' · ' + labels[doc.status], doc.id)));
+  if (state.documents.some(doc => doc.id === previous)) select.value = previous;
+  byId('qr-select-action').disabled = !state.documents.length;
+  renderDocuments();
+  drawChart();
   const events = byId('event-rows');
   events.replaceChildren();
-  byId('empty-events').hidden = state.logs.length > 0;
-  for (const entry of state.logs) {
+  const timeline = byId('timeline');
+  timeline.replaceChildren();
+  byId('empty-events').hidden = byId('empty-timeline').hidden = state.logs.length > 0;
+  for (const [index, entry] of state.logs.entries()) {
     const row = events.insertRow();
-    const values = [date(entry.occurred), entry.document_name, labels[entry.action], entry.success ? 'Амжилттай' : 'Амжилтгүй', entry.ip, entry.agent];
+    const values = [date(entry.occurred), entry.document_name, labels[entry.action] || entry.action, entry.success ? 'Амжилттай' : 'Амжилтгүй', entry.ip, entry.agent];
     for (const value of values) addCell(row, value || '—');
+    if (index >= 5) continue;
+    const item = document.createElement('li');
+    const title = document.createElement('strong');
+    const meta = document.createElement('span');
+    title.textContent = values[2];
+    meta.textContent = [entry.document_name === '—' ? '' : entry.document_name, values[0]].filter(Boolean).join(' · ');
+    item.append(title, meta);
+    timeline.append(item);
   }
 }
 
@@ -207,7 +350,7 @@ byId('qr-card-download').onclick = () => run(async () => {
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, 720, 840);
-  ctx.fillStyle = '#111f36';
+  ctx.fillStyle = '#101722';
   ctx.fillRect(0, 0, 720, 110);
   if (logo.complete && logo.naturalWidth) {
     const scale = 60 / Math.max(logo.naturalWidth, logo.naturalHeight);
@@ -216,7 +359,7 @@ byId('qr-card-download').onclick = () => run(async () => {
   ctx.fillStyle = '#fff';
   ctx.font = 'bold 30px system-ui';
   ctx.fillText(byId('qr-company').textContent, 112, 67, 570);
-  ctx.fillStyle = '#111f36';
+  ctx.fillStyle = '#101722';
   ctx.textAlign = 'center';
   ctx.font = 'bold 30px system-ui';
   ctx.fillText(byId('qr-title').textContent, 360, 170, 640);
@@ -250,8 +393,9 @@ byId('logout').onclick = () => run(async () => {
   location.reload();
 });
 for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => button.closest('dialog').close();
-request('/api/brand').then(brand => { byId('organization').textContent = brand.organization; byId('qr-company').textContent = brand.organization; }).catch(() => {});
+request('/api/brand').then(brand => { byId('organization').textContent = brand.organization; byId('settings-org').textContent = brand.organization; byId('qr-company').textContent = brand.organization; }).catch(() => {});
 refresh().catch(error => {
+  byId('loading').hidden = true;
   byId('login').hidden = false;
   if (error.status !== 401) inform(error.message);
 });

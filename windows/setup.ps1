@@ -25,6 +25,7 @@ try {
         $shortcut = $shell.CreateShortcut((Join-Path $folder 'RAINY QR Secure.lnk'))
         $shortcut.TargetPath = $installedLauncher
         $shortcut.WorkingDirectory = $target
+        $shortcut.IconLocation = (Join-Path $target 'public\brand.ico') + ',0'
         $shortcut.Description = 'RAINY QR Secure FREE DEMO'
         $shortcut.Save()
     }
@@ -32,7 +33,7 @@ try {
     New-Item -Path $registry -Force | Out-Null
     New-ItemProperty -Path $registry -Name DisplayName -Value 'RAINY QR Secure' -Force | Out-Null
     New-ItemProperty -Path $registry -Name DisplayVersion -Value '1.0.0' -Force | Out-Null
-    New-ItemProperty -Path $registry -Name DisplayIcon -Value $installedLauncher -Force | Out-Null
+    New-ItemProperty -Path $registry -Name DisplayIcon -Value (Join-Path $target 'public\brand.ico') -Force | Out-Null
     New-ItemProperty -Path $registry -Name InstallLocation -Value $target -Force | Out-Null
     New-ItemProperty -Path $registry -Name UninstallString -Value ('"' + $installedLauncher + '" --uninstall') -Force | Out-Null
     if (Test-Path -LiteralPath $previous) { Remove-Item -LiteralPath $previous -Recurse -Force }

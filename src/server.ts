@@ -153,10 +153,15 @@ app.post('/api/admin/logout', (_req, res) => {
 app.get('/api/admin/state', async (_req, res) => {
   const state = await transaction(async query => {
     const [demo] = await query('SELECT started FROM demo WHERE id=1');
-    const documents = await query('SELECT d.id, d.name, d.size, d.checksum, d.created, l.expires, l.max_downloads, l.downloads, l.revoked FROM documents d JOIN links l ON l.document_id=d.id ORDER BY d.created DESC');
+    const documents = await query('SELECT d.id, d.name, d.size, d.checksum, d.created, l.expires, l.max_downloads, l.downloads, l.revoked, a.opens AS access_count, a.downloads AS download_count FROM documents d JOIN links l ON l.document_id=d.id LEFT JOIN document_activity a ON a.document_id=d.id ORDER BY d.created DESC');
     const logs = await query('SELECT * FROM events ORDER BY occurred DESC, id DESC LIMIT 100');
     const totals = await query("SELECT action, COUNT(*) AS count FROM events WHERE success=1 AND action IN ('open','download') GROUP BY action");
-    return { mailFrom: mailer ? mailFrom : null, csrf: res.locals.session.csrf, demoEnds: Number(demo.started) + 30 * time, documents: documents.map(doc => ({ ...doc, status: linkStatus(doc) })), logs, totals: Object.fromEntries(totals.map(row => [row.action, Number(row.count)])) };
+    const today = Math.floor(Date.now() / time);
+    const activity = await query(
+      "SELECT occurred / 86400000 AS day, action, COUNT(*) AS count FROM events WHERE occurred>=? AND success=1 AND action IN ('open','download') GROUP BY occurred / 86400000, action",
+      (today - 29) * time
+    );
+    return { activity: activity.map(row => ({ day: Number(row.day), action: row.action, count: Number(row.count) })), mailFrom: mailer ? mailFrom : null, csrf: res.locals.session.csrf, demoEnds: Number(demo.started) + 30 * time, documents: documents.map(doc => ({ ...doc, status: linkStatus(doc) })), logs, totals: Object.fromEntries(totals.map(row => [row.action, Number(row.count)])) };
   });
   res.json(state);
 });
@@ -179,6 +184,7 @@ app.post('/api/admin/documents', rate(60000, 12), upload.single('pdf'), async (r
     if (Number(count.total) >= 5) return { status: 409, error: 'Demo-д тав хүртэл PDF хадгална.' };
     const id = randomUUID();
     await query('INSERT INTO documents VALUES (?, ?, ?, ?, ?, ?)', id, name, file.size, hash(file.buffer), file.buffer, Date.now());
+    await query('INSERT INTO document_activity (document_id) VALUES (?)', id);
     await newLink(query, id, options);
     await event(query, req, name, 'upload', true);
     return { status: 201, id };
@@ -308,6 +314,7 @@ app.get('/api/public/:token/:action', rate(60000, 120), async (req, res) => {
       return { status, code: doc ? 410 : 404 };
     }
     if (action === 'open') {
+      await query('INSERT INTO document_activity (document_id, opens) VALUES (?, 1) ON CONFLICT (document_id) DO UPDATE SET opens=document_activity.opens+1', doc.id);
       await event(query, req, doc.name, action, true);
       return { code: 200, name: doc.name, size: doc.size, created: Number(doc.created), expires: doc.expires };
     }
@@ -316,7 +323,10 @@ app.get('/api/public/:token/:action', rate(60000, 120), async (req, res) => {
       await event(query, req, doc.name, action, false);
       return { code: 409, status: 'integrity' };
     }
-    if (action === 'download') await query('UPDATE links SET downloads=downloads+1 WHERE document_id=?', doc.id);
+    if (action === 'download') {
+      await query('UPDATE links SET downloads=downloads+1 WHERE document_id=?', doc.id);
+      await query('INSERT INTO document_activity (document_id, downloads) VALUES (?, 1) ON CONFLICT (document_id) DO UPDATE SET downloads=document_activity.downloads+1', doc.id);
+    }
     await event(query, req, doc.name, action, true);
     return { code: 200, name: doc.name, pdf };
   });
@@ -328,6 +338,13 @@ app.get('/logo', (_req, res) => res.type('png').send(brand));
 app.get('/api/brand', (_req, res) => res.json({ organization: organization }));
 app.get('/healthz', (_req, res) => res.json({ status: 'ok' }));
 app.get('/d/:token', (_req, res) => res.sendFile(publicPath + 'viewer.html'));
+const assetPath = fileURLToPath(new URL('../node_modules/', import.meta.url));
+for (const file of ['pdf.min.mjs', 'pdf.worker.min.mjs']) {
+  app.get('/pdf-renderer/' + file, (_req, res) => res.sendFile(assetPath + 'pdfjs-dist/legacy/build/' + file));
+}
+app.use('/pdf-renderer/fonts', express.static(assetPath + 'pdfjs-dist/standard_fonts'));
+app.use('/pdf-renderer/cmaps', express.static(assetPath + 'pdfjs-dist/cmaps'));
+app.use('/inter', express.static(assetPath + '@fontsource/inter/files'));
 app.use(express.static(publicPath, { etag: false }));
 app.use((error, _req, res, _next) => {
   if (error instanceof multer.MulterError) return res.status(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400).json({ error: 'Нэг PDF файл сонгоно уу. Дээд хэмжээ 10 MB.' });

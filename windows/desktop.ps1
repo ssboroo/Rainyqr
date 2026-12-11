@@ -94,15 +94,15 @@ function Start-Local($password) {
 }
 
 [xml]$markup = @'
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Title="RAINY QR Secure · Windows" Width="1160" Height="790" MinWidth="880" MinHeight="680" WindowStartupLocation="CenterScreen" Background="#F2F5FA" FontFamily="Segoe UI" FontSize="14">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" Title="RAINY QR Secure · Windows" Width="1160" Height="790" MinWidth="880" MinHeight="680" WindowStartupLocation="CenterScreen" Background="#F3F4F6" FontFamily="Segoe UI" FontSize="14">
   <Window.Resources>
-    <Style TargetType="Button"><Setter Property="Padding" Value="12,7"/><Setter Property="Margin" Value="0,0,8,6"/><Setter Property="Background" Value="#EAF0FD"/><Setter Property="BorderBrush" Value="#C8D6ED"/></Style>
+    <Style TargetType="Button"><Setter Property="Padding" Value="12,7"/><Setter Property="Margin" Value="0,0,8,6"/><Setter Property="Background" Value="#EDF0F4"/><Setter Property="BorderBrush" Value="#CFD6DF"/></Style>
     <Style TargetType="TextBox"><Setter Property="Padding" Value="6"/><Setter Property="Margin" Value="0,4,0,8"/></Style>
   </Window.Resources>
   <Grid>
     <Grid.RowDefinitions><RowDefinition Height="72"/><RowDefinition Height="*"/><RowDefinition Height="40"/></Grid.RowDefinitions>
-    <Border Background="#111F36" Padding="24,14">
-      <StackPanel><TextBlock Text="RAINY QR Secure" Foreground="White" FontSize="25" FontWeight="Bold"/><TextBlock Text="WINDOWS DESKTOP  ·  FREE DEMO" Foreground="#AEC8F3" FontSize="11"/></StackPanel>
+    <Border Background="#101722" Padding="24,14">
+      <StackPanel Orientation="Horizontal"><Image Name="BrandMark" Width="42" Height="42" Margin="0,0,12,0"/><StackPanel><TextBlock Text="RAINY QR Secure" Foreground="White" FontSize="25" FontWeight="Bold"/><TextBlock Text="WINDOWS DESKTOP  ·  FREE DEMO" Foreground="#C6A978" FontSize="12"/></StackPanel></StackPanel>
     </Border>
     <Border Name="LoginPane" Grid.Row="1" Background="White" CornerRadius="10" Padding="24" Width="460" VerticalAlignment="Center">
       <StackPanel>
@@ -113,7 +113,7 @@ function Start-Local($password) {
         <TextBlock Text="Нэвтрэх нэр"/><TextBox Name="Username" Text="admin"/>
         <TextBlock Text="Нууц үг"/><PasswordBox Name="Password" Padding="6" Margin="0,4,0,8"/>
         <TextBlock Name="SetupHint" TextWrapping="Wrap" Foreground="#536780" Margin="0,0,0,8"/>
-        <Button Name="Login" Content="Нэвтрэх" IsDefault="True" HorizontalAlignment="Left"/>
+        <Button Name="Login" Content="Нэвтрэх" Background="#202C3B" Foreground="White" BorderBrush="#202C3B" IsDefault="True" HorizontalAlignment="Left"/>
       </StackPanel>
     </Border>
     <Grid Name="MainPane" Grid.Row="1" Margin="18" Visibility="Collapsed">
@@ -121,7 +121,7 @@ function Start-Local($password) {
       <Grid Margin="0,0,12,0">
         <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
         <TextBlock Name="Totals" FontWeight="SemiBold" Margin="0,0,0,8" TextWrapping="Wrap"/>
-        <WrapPanel Grid.Row="1"><Button Name="Upload" Content="+ PDF оруулах"/><Button Name="Refresh" Content="Шинэчлэх"/><Button Name="Logout" Content="Гарах"/></WrapPanel>
+        <WrapPanel Grid.Row="1"><Button Name="Upload" Content="+ PDF оруулах" Background="#202C3B" Foreground="White" BorderBrush="#202C3B"/><Button Name="Refresh" Content="Шинэчлэх"/><Button Name="Logout" Content="Гарах"/></WrapPanel>
         <TabControl Grid.Row="2">
           <TabItem Header="PDF баримт">
             <DataGrid Name="Documents" IsReadOnly="True" AutoGenerateColumns="False" SelectionMode="Single" CanUserAddRows="False">
@@ -156,13 +156,17 @@ function Start-Local($password) {
         </ScrollViewer>
       </Border>
     </Grid>
-    <Border Grid.Row="2" Background="#DDE8FA" Padding="18,8"><TextBlock Name="Status" Text="Дэмод нууц баримт ашиглахгүй." TextTrimming="CharacterEllipsis"/></Border>
+    <Border Grid.Row="2" Background="#E8EBF0" Padding="18,8"><TextBlock Name="Status" Text="Дэмод нууц баримт ашиглахгүй." TextTrimming="CharacterEllipsis"/></Border>
   </Grid>
 </Window>
 '@
 $window = [Windows.Markup.XamlReader]::Load([Xml.XmlNodeReader]::new($markup))
 $controls = @{}
 foreach ($element in $markup.SelectNodes('//*[@Name]')) { $name = $element.GetAttribute('Name'); $controls[$name] = $window.FindName($name) }
+$brandPath = Join-Path $root 'public\brand.png'
+$brandImage = [Windows.Media.Imaging.BitmapImage]::new([Uri]::new($brandPath))
+$window.Icon = $brandImage
+$controls.BrandMark.Source = $brandImage
 if (-not (Test-Path -LiteralPath $settings)) { $controls.SetupHint.Text = 'Локал анхны нэвтрэлтэд admin нэрээр өөрийн 14–128 тэмдэгттэй шинэ нууц үгийг оруулна.' }
 $labels = @{active='Идэвхтэй';revoked='Хүчингүй';expired='Хугацаа дууссан';limit='Хязгаарт хүрсэн';open='QR нээсэн';preview='PDF үзсэн';download='PDF татсан';login='Нэвтэрсэн';upload='PDF оруулсан';email='Имэйл илгээсэн';rename='Нэр сольсон';delete='PDF устгасан';revoke='QR хүчингүй';rotate='QR сольсон';settings='QR тохиргоо'}
 

@@ -4,12 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RAINY QR Secure</title>
+<link rel="icon" type="image/png" href="/brand.png">
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/admin.js"></script>
 </head>
 <body>
+<div id="loading" class="loading-shell" role="status"><span class="sr-only">Уншиж байна</span><div></div><div></div><div></div></div>
 <section id="login" class="login-card" hidden>
-  <div class="brand"><img src="/logo" alt=""><div>RAINY QR <small>SECURE</small></div></div>
+  <div class="brand"><img src="/brand.png" alt=""><div>RAINY QR <small>SECURE</small></div></div>
   <h1>Админ нэвтрэх</h1>
   <form id="login-form">
     <label>Нэвтрэх нэр<input name="username" autocomplete="username" required></label>
@@ -18,41 +20,91 @@
   </form>
 </section>
 <div id="dashboard" class="layout" hidden>
-  <aside class="sidebar">
-    <div class="brand"><img src="/logo" alt=""><div>RAINY QR <small>SECURE</small></div></div>
+  <aside class="sidebar" id="sidebar">
+    <a class="brand brand-link" href="#overview"><img src="/brand.png" alt=""><div>RAINY QR <small>SECURE</small></div></a>
+    <div class="sidebar-org"><img src="/logo" alt=""><div><strong id="organization"></strong><span>Байгууллагын орчин</span></div></div>
     <nav aria-label="Үндсэн цэс">
-      <a href="#overview">Хяналтын самбар</a>
-      <a href="#documents">PDF баримтууд</a>
-      <a href="#activity">Хандалтын бүртгэл</a>
+      <a href="#overview" data-icon="overview">Хяналтын самбар</a>
+      <a href="#documents" data-icon="file">Баримт бичиг</a>
+      <a href="#qr" data-icon="qr">QR удирдлага</a>
+      <a href="#activity" data-icon="history">Хандалтын бүртгэл</a>
+      <a href="#security" data-icon="lock">Аюулгүй байдал</a>
+      <a href="#settings" data-icon="settings">Тохиргоо</a>
     </nav>
-    <div class="sidebar-footer"><span class="demo">FREE DEMO</span><button id="logout">Гарах</button></div>
+    <div class="sidebar-footer"><span class="demo">FREE DEMO</span><button id="logout" class="quiet">Гарах</button></div>
   </aside>
-  <main class="workspace" id="overview">
-    <header class="page-header"><div><p id="organization"></p><h1>Хяналтын самбар</h1></div><button class="primary" id="add">＋ PDF оруулах</button></header>
-    <p id="demo-info" class="notice"></p>
-    <section class="metrics" aria-label="Ерөнхий үзүүлэлт">
-      <div><span>Нийт PDF</span><strong id="pdf-total">0</strong></div>
-      <div><span>Идэвхтэй QR</span><strong id="qr-total">0</strong></div>
-      <div><span>Нийт хандалт</span><strong id="open-total">0</strong></div>
-      <div><span>Нийт таталт</span><strong id="download-total">0</strong></div>
-    </section>
-    <section class="panel" id="documents">
-      <header><h2>PDF баримтууд</h2><span id="capacity" class="muted"></span></header>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Баримтын нэр</th><th>Хэмжээ</th><th>Оруулсан</th><th>QR төлөв</th><th>Үйлдэл</th></tr></thead>
-        <tbody id="document-rows"></tbody>
-      </table></div>
-      <p id="empty-documents" class="empty">Эхний PDF баримтаа оруулна уу.</p>
-    </section>
-    <section class="panel" id="activity">
-      <header><div><h2>Хандалтын бүртгэл</h2><p class="muted">Сүүлийн 100 үйлдэл. IP болон төхөөрөмжийн мэдээллээр хүнийг таних боломжгүй.</p></div><button id="refresh">Шинэчлэх</button></header>
-      <div class="table-wrap"><table>
-        <thead><tr><th>Огноо, цаг</th><th>PDF нэр</th><th>Үйлдэл</th><th>Төлөв</th><th>IP</th><th>Браузер / төхөөрөмж</th></tr></thead>
-        <tbody id="event-rows"></tbody>
-      </table></div>
-      <p id="empty-events" class="empty">Үйлдэл бүртгэгдээгүй байна.</p>
-    </section>
-  </main>
+  <div class="main-shell">
+    <header class="topbar">
+      <button class="icon-button menu-toggle" id="menu-toggle" aria-label="Цэс нээх" aria-expanded="false" aria-controls="sidebar"><span data-icon="menu"></span></button>
+      <div class="breadcrumb"><span>Ажлын орчин</span><span aria-hidden="true">/</span><strong id="breadcrumb"></strong></div>
+      <div class="account"><span class="avatar" data-icon="user"></span><span>Админ</span></div>
+    </header>
+    <main class="workspace">
+      <header class="page-header"><div><h1 id="page-title">Хяналтын самбар</h1><p id="page-description"></p></div><button class="primary" id="add"><span data-icon="plus"></span> PDF оруулах</button></header>
+      <section class="metrics" data-page="overview" aria-label="Ерөнхий үзүүлэлт">
+        <article><span class="metric-icon" data-icon="file"></span><span>Нийт PDF</span><strong id="pdf-total">0</strong></article>
+        <article><span class="metric-icon" data-icon="qr"></span><span>Идэвхтэй QR</span><strong id="qr-total">0</strong></article>
+        <article><span class="metric-icon" data-icon="eye"></span><span>Нийт хандалт</span><strong id="open-total">0</strong></article>
+        <article><span class="metric-icon" data-icon="download"></span><span>Нийт таталт</span><strong id="download-total">0</strong></article>
+      </section>
+      <div class="insights" data-page="overview">
+        <section class="panel chart-panel">
+          <header><div><h2>Баримтын идэвх</h2><p class="muted">Амжилттай нээлт ба таталт · UTC</p></div>
+            <label class="period"><span class="sr-only">Графикийн хугацаа</span><select id="chart-period"><option value="7">7 хоног</option><option value="30">30 хоног</option></select></label>
+          </header>
+          <div class="chart-legend"><span><i></i>Хандалт</span><span><i></i>Таталт</span></div>
+          <div id="chart" class="chart" role="img" aria-label="Баримтын идэвхийн график"></div>
+          <details class="chart-data"><summary>Тоон мэдээлэл</summary><div class="table-wrap"><table><thead><tr><th>Өдөр (UTC)</th><th>Хандалт</th><th>Таталт</th></tr></thead><tbody id="chart-rows"></tbody></table></div></details>
+        </section>
+        <section class="panel timeline-panel">
+          <header><h2>Сүүлийн үйлдлүүд</h2><a href="#activity">Бүгдийг харах</a></header>
+          <ol id="timeline" class="timeline"></ol>
+          <p id="empty-timeline" class="empty">Шинэ үйлдэл энд харагдана.</p>
+        </section>
+      </div>
+      <section class="panel" id="documents" data-page="overview documents">
+        <header><div><h2>PDF баримтууд</h2><p id="capacity" class="muted"></p></div><label class="document-search"><span class="sr-only">Баримт хайх</span><input type="search" id="document-search" placeholder="Баримт хайх"></label></header>
+        <div class="table-wrap"><table class="document-table">
+          <thead><tr><th>Баримтын нэр</th><th>Хэмжээ</th><th>Оруулсан</th><th>QR төлөв</th><th>Хандалт</th><th>Таталт</th><th>Үйлдэл</th></tr></thead>
+          <tbody id="document-rows"></tbody>
+        </table></div>
+        <p id="empty-documents" class="empty">Эхний PDF баримтаа оруулна уу.</p>
+      </section>
+      <section class="panel qr-page" id="qr" data-page="qr" hidden>
+        <header><div><h2>Баримтаа сонгох</h2><p class="muted">QR харах, шинэчлэх эсвэл хугацаа болон таталтын хязгаар тохируулах.</p></div></header>
+        <div class="panel-content">
+          <form id="qr-select-form"><label>PDF баримт<select id="qr-select" required></select></label><button class="primary" id="qr-select-action">QR удирдах</button></form>
+          <p class="notice">QR эсвэл холбоосыг авсан хүн бүр баримтыг үзэж, татах боломжтой.</p>
+        </div>
+      </section>
+      <section class="panel" id="activity" data-page="activity" hidden>
+        <header><div><h2>Хандалтын бүртгэл</h2><p class="muted">Сүүлийн 100 үйлдэл. IP болон төхөөрөмжийн мэдээллээр хүнийг таних боломжгүй.</p></div><button id="refresh">Шинэчлэх</button></header>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Огноо, цаг</th><th>PDF нэр</th><th>Үйлдэл</th><th>Төлөв</th><th>IP</th><th>Браузер / төхөөрөмж</th></tr></thead>
+          <tbody id="event-rows"></tbody>
+        </table></div>
+        <p id="empty-events" class="empty">Үйлдэл бүртгэгдээгүй байна.</p>
+      </section>
+      <section class="panel" id="security" data-page="security" hidden>
+        <header><h2>Хандалтын хамгаалалт</h2></header>
+        <dl class="settings-list">
+          <div><dt>Холболтын төлөв</dt><dd id="connection-status"></dd></div>
+          <div><dt>Хуваалцсан QR</dt><dd>QR эсвэл холбоосыг авсан хүн бүр хандаж болно. <a href="#qr">QR удирдах</a></dd></div>
+          <div><dt>PDF бүрэн бүтэн байдал</dt><dd>Сервер PDF дамжуулахын өмнө SHA-256 утгыг шалгана. Утгыг баримтын цэснээс харна.</dd></div>
+          <div><dt>Хандалтын аудит</dt><dd>Амжилттай болон бүтэлгүй оролдлогыг <a href="#activity">хандалтын бүртгэлээс</a> харна.</dd></div>
+        </dl>
+      </section>
+      <section class="panel" id="settings" data-page="settings" hidden>
+        <header><h2>Орчны тохиргоо</h2></header>
+        <dl class="settings-list">
+          <div><dt>Байгууллагын нэр</dt><dd id="settings-org"></dd></div>
+          <div><dt>SMTP илгээгч</dt><dd id="settings-email"></dd></div>
+          <div><dt>Графикийн үндсэн хугацаа</dt><dd><label><span class="sr-only">Графикийн үндсэн хугацаа</span><select id="default-period"><option value="7">7 хоног</option><option value="30">30 хоног</option></select></label></dd></div>
+        </dl>
+      </section>
+      <p id="demo-info" class="notice demo-notice"></p>
+    </main>
+  </div>
 </div>
 <dialog id="upload-dialog">
   <header><h2>PDF оруулах</h2><button type="button" data-close aria-label="Хаах">×</button></header>

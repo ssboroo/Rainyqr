@@ -110,6 +110,10 @@ test('real PDF and QR lifecycle, admin protection, limits and audit history', as
   const state = await (await admin('/state')).json();
   assert.equal(state.documents.length, 5);
   assert.equal(state.totals.download, 1);
+  assert.deepEqual(Object.fromEntries(state.activity.map(row => [row.action, row.count])), { open: 1, download: 1 });
+  const counters = state.documents.find(doc => doc.id === id);
+  assert.equal(counters.access_count, 1);
+  assert.equal(counters.download_count, 1);
   assert.ok(state.logs.some(entry => entry.action === 'download' && entry.success === 0 && entry.ip));
   await sql('UPDATE demo SET started=?', Date.now() - 31 * 86400000);
   assert.equal((await upload()).status, 403);

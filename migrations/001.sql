@@ -29,3 +29,9 @@ CREATE TABLE IF NOT EXISTS events (
   agent TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS events_occurred ON events(occurred);
+
+CREATE TABLE IF NOT EXISTS document_activity (
+  document_id TEXT PRIMARY KEY REFERENCES documents(id) ON DELETE CASCADE,
+  opens INTEGER NOT NULL DEFAULT 0,
+  downloads INTEGER NOT NULL DEFAULT 0
+);

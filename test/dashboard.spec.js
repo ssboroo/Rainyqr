@@ -37,6 +37,7 @@ test('admin upload, mobile QR landing, PDF response and download appear in histo
       await mobile.goto(url);
       await expect(mobile.getByRole('heading', { name: 'Танилцуулга.pdf' })).toBeVisible();
       expect((await preview).headers()['content-type']).toBe('application/pdf');
+    await expect(mobile.locator('#pdf-page')).toBeVisible();
       expect(await mobile.evaluate(() => document.documentElement.scrollWidth)).toBe(mobile.viewportSize().width);
       const downloadPromise = mobile.waitForEvent('download');
       await mobile.getByRole('button', { name: /PDF татах/ }).click();
@@ -44,9 +45,15 @@ test('admin upload, mobile QR landing, PDF response and download appear in histo
       expect(download.suggestedFilename()).toBe('Танилцуулга.pdf');
       expect(await readFile(await download.path())).toEqual(pdf());
       await page.getByRole('button', { name: 'Хаах' }).click();
+      await page.getByRole('link', { name: 'Хандалтын бүртгэл', exact: true }).click();
       await page.getByRole('button', { name: 'Шинэчлэх' }).click();
       await expect(page.getByRole('cell', { name: 'PDF татсан' })).toBeVisible();
-      await page.getByRole('button', { name: 'Удирдах' }).click();
+      await page.getByRole('link', { name: 'Баримт бичиг', exact: true }).click();
+      await page.getByRole('searchbox', { name: 'Баримт хайх' }).fill('Танилцуулга');
+      const row = page.getByRole('row').filter({ hasText: 'Танилцуулга.pdf' });
+      await expect(row).toBeVisible();
+      await row.locator('summary').click();
+      await row.getByRole('button', { name: 'Удирдах' }).click();
       page.once('dialog', dialog => dialog.accept());
       await page.getByRole('button', { name: 'QR хүчингүй болгох' }).click();
       await expect(page.getByText('QR төлөв шинэчлэгдлээ.')).toBeVisible();

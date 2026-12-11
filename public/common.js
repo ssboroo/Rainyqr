@@ -1,7 +1,12 @@
 export const byId = id => document.getElementById(id);
-export const date = value => new Intl.DateTimeFormat('mn-MN', {
-  dateStyle: 'medium', timeStyle: 'short'
-}).format(Number(value));
+const dateParts = new Intl.DateTimeFormat('sv-SE', {
+  year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+});
+export function date(value) {
+  const parts = Object.fromEntries(dateParts.formatToParts(Number(value)).map(({ type, value }) => [type, value]));
+  return parts.year + '.' + parts.month + '.' + parts.day + ' ' + parts.hour + ':' + parts.minute;
+}
 export const size = bytes => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(bytes / 1024)) + ' KB';
 export async function request(path, init = {}) {
   const response = await fetch(path, init);
