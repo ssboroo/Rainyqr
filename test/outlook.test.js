@@ -13,7 +13,7 @@ test('Outlook login, shared library and delegated delivery', async t => {
   writeFileSync(logo, Buffer.from('89504e470d0a1a0a', 'hex'));
   const admin = randomUUID(), second = randomUUID(), origin = 'http://localhost:8080';
   Object.assign(process.env, { AUTH_MODE:'outlook', MS_CLIENT_ID:randomUUID(), MS_TENANT_ID:randomUUID(),
-    MS_CLIENT_SECRET:'fixture', MS_ADMIN_IDS:admin + ',' + second, QR_KEY:randomBytes(32).toString('hex'),
+    MS_CLIENT_SECRET:'fixture', QR_KEY:randomBytes(32).toString('hex'),
     SQLITE_PATH:':memory:', DATABASE_URL:'', NODE_ENV:'test', HOST:'127.0.0.1', PORT:'0',
     PUBLIC_ORIGIN:origin, ORGANIZATION_LOGO_PNG:logo, SMTP_HOST:'' });
   const { server } = await import('../src/server.ts');
@@ -33,7 +33,7 @@ test('Outlook login, shared library and delegated delivery', async t => {
       sent = JSON.parse(request.body).message;
       return new Response(null, {status});
     }
-    return Response.json({id:bearer,mail:bearer+'@example.org'});
+    return Response.json({id:bearer,userType:bearer === 'guest' ? 'Guest' : 'Member',mail:bearer+'@example.org'});
   });
   const get = (path, cookie = '') => http(local+path,{redirect:'manual',headers:{cookie}});
   const cookieOf = r => r.headers.get('set-cookie').split(';')[0];
@@ -46,7 +46,7 @@ test('Outlook login, shared library and delegated delivery', async t => {
     assert.equal((await get(callback,cookieOf(start))).headers.get('location'),'/?login=failed');
     return result;
   }
-  assert.equal((await login(randomUUID())).headers.get('location'),'/?login=failed');
+  assert.equal((await login('guest')).headers.get('location'),'/?login=failed');
   assert.equal((await login(admin,true)).headers.get('location'),'/?login=failed');
   let cookie, csrf;
   const post = (path, body) => {
@@ -64,6 +64,7 @@ test('Outlook login, shared library and delegated delivery', async t => {
     assert.ok(!state.token);
     csrf = state.csrf;
   }
+  await enter(randomUUID());
   await enter(admin);
   let path;
   const pdf = '%PDF-1.7\nfixture\n%%EOF';
