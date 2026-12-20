@@ -31,7 +31,7 @@ const hash = (value: Buffer | string) => createHash('sha256').update(value).dige
 const randomToken = () => randomBytes(32).toString('base64url');
 const transaction = await openDatabase();
 const secure = origin.protocol === 'https:';
-const sessions = new Map<string, { csrf: string; expires: number; token?: string; address?: string }>();
+const sessions = new Map<string, { csrf: string; expires: number; token?: string; address?: string; owner?: string }>();
 
 function seal(token: string) {
   const iv = randomBytes(12);
@@ -66,8 +66,8 @@ function rate(window: number, max: number) {
   };
 }
 
-function event(query, req, name: string, action: string, success: boolean) {
-  return query('INSERT INTO events VALUES (?, ?, ?, ?, ?, ?, ?)', randomUUID(), Date.now(), name, action, Number(success), (req.ip || '').slice(0, 64), (req.get('User-Agent') || '').slice(0, 240));
+function event(query, req, name: string, action: string, success: boolean, owner = req.res.locals.owner || 'legacy') {
+  return query('INSERT INTO events (id, occurred, document_name, action, success, ip, agent, owner_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', randomUUID(), Date.now(), name, action, Number(success), (req.ip || '').slice(0, 64), (req.get('User-Agent') || '').slice(0, 240), owner);
 }
 
 function linkStatus(link) {
@@ -130,7 +130,7 @@ if (outlook) {
   app.get('/auth/callback', async (req, res) => {
     try {
       const account = await outlook.finish(req, res);
-      await transaction(q => event(q, req, account.address, 'login', true));
+      await transaction(q => event(q, req, account.address, 'login', true, account.owner));
       sessions.delete(hash(sessionId(req) || ''));
       const id = randomToken();
       sessions.set(hash(id), { ...account, csrf: randomToken() });
@@ -162,8 +162,15 @@ app.use('/api/admin', (req, res, next) => {
   const session = sessions.get(id);
   if (!session || session.expires <= Date.now()) return res.status(401).json({ error: 'Админ эрхээр нэвтэрнэ үү.' });
   if (!['GET', 'HEAD'].includes(req.method) && req.get('X-CSRF-Token') !== session.csrf) return res.status(403).json({ error: 'Хүсэлтийн хамгаалалтын код буруу байна.' });
+  if (outlook && !session.owner) return res.sendStatus(401);
+  res.locals.owner = session.owner || 'legacy';
   res.locals.session = session;
   res.locals.sessionId = id;
+  next();
+});
+app.use('/api/admin/documents/:id', async (req, res, next) => {
+  const [owned] = await transaction(q => q('SELECT id FROM documents WHERE id=? AND owner_id=?', req.params.id, res.locals.owner));
+  if (!owned) return res.status(404).json({ error: 'Баримт олдсонгүй.' });
   next();
 });
 app.post('/api/admin/logout', (_req, res) => {
@@ -171,15 +178,17 @@ app.post('/api/admin/logout', (_req, res) => {
   res.clearCookie('rainy_session', cookie).sendStatus(204);
 });
 app.get('/api/admin/state', async (_req, res) => {
+  const owner = res.locals.owner;
   const state = await transaction(async query => {
     const [demo] = await query('SELECT started FROM demo WHERE id=1');
-    const documents = await query('SELECT d.id, d.name, d.size, d.checksum, d.created, l.expires, l.max_downloads, l.downloads, l.revoked, a.opens AS access_count, a.downloads AS download_count FROM documents d JOIN links l ON l.document_id=d.id LEFT JOIN document_activity a ON a.document_id=d.id ORDER BY d.created DESC');
-    const logs = await query('SELECT * FROM events ORDER BY occurred DESC, id DESC LIMIT 100');
-    const totals = await query("SELECT action, COUNT(*) AS count FROM events WHERE success=1 AND action IN ('open','download') GROUP BY action");
+    const documents = await query('SELECT d.id, d.name, d.size, d.checksum, d.created, l.expires, l.max_downloads, l.downloads, l.revoked, a.opens AS access_count, a.downloads AS download_count FROM documents d JOIN links l ON l.document_id=d.id LEFT JOIN document_activity a ON a.document_id=d.id WHERE d.owner_id=? ORDER BY d.created DESC', owner);
+    const logs = await query('SELECT id, occurred, document_name, action, success, ip, agent FROM events WHERE owner_id=? ORDER BY occurred DESC, id DESC LIMIT 100', owner);
+    if (outlook) for (const log of logs) { log.ip = '—'; log.agent = '—'; }
+    const totals = await query("SELECT action, COUNT(*) AS count FROM events WHERE owner_id=? AND success=1 AND action IN ('open','download') GROUP BY action", owner);
     const today = Math.floor(Date.now() / time);
     const activity = await query(
-      "SELECT occurred / 86400000 AS day, action, COUNT(*) AS count FROM events WHERE occurred>=? AND success=1 AND action IN ('open','download') GROUP BY occurred / 86400000, action",
-      (today - 29) * time
+      "SELECT occurred / 86400000 AS day, action, COUNT(*) AS count FROM events WHERE owner_id=? AND occurred>=? AND success=1 AND action IN ('open','download') GROUP BY occurred / 86400000, action",
+      owner, (today - 29) * time
     );
     return { activity: activity.map(row => ({ day: Number(row.day), action: row.action, count: Number(row.count) })), outlook: !!outlook, mailFrom: outlook ? res.locals.session.address : mailer ? mailFrom : null, csrf: res.locals.session.csrf, demoEnds: outlook ? null : Number(demo.started) + 30 * time, documents: documents.map(doc => ({ ...doc, status: linkStatus(doc) })), logs, totals: Object.fromEntries(totals.map(row => [row.action, Number(row.count)])) };
   });
@@ -200,10 +209,10 @@ app.post('/api/admin/documents', rate(60000, 12), upload.single('pdf'), async (r
   const result = await transaction(async query => {
     const [demo] = await query('SELECT started FROM demo WHERE id=1');
     if (!outlook && Date.now() >= Number(demo.started) + 30 * time) return { status: 403, error: 'Demo хугацаа дууссан.' };
-    const [count] = await query('SELECT COUNT(*) AS total FROM documents');
+    const [count] = await query('SELECT COUNT(*) AS total FROM documents WHERE owner_id=?', res.locals.owner);
     if (!outlook && Number(count.total) >= 5) return { status: 409, error: 'Demo-д тав хүртэл PDF хадгална.' };
     const id = randomUUID();
-    await query('INSERT INTO documents VALUES (?, ?, ?, ?, ?, ?)', id, name, file.size, hash(file.buffer), file.buffer, Date.now());
+    await query('INSERT INTO documents (id,name,size,checksum,pdf,created,owner_id) VALUES (?, ?, ?, ?, ?, ?, ?)', id, name, file.size, hash(file.buffer), file.buffer, Date.now(), res.locals.owner);
     await query('INSERT INTO document_activity (document_id) VALUES (?)', id);
     await newLink(query, id, options);
     await event(query, req, name, 'upload', true);
@@ -338,7 +347,8 @@ app.get('/api/public/:token/:action', rate(60000, 120), async (req, res) => {
   if (!['open', 'preview', 'download'].includes(action)) return res.sendStatus(404);
   const result = await transaction(async query => {
     const valid = /^[A-Za-z0-9_-]{43}$/.test(token);
-    const [doc] = valid ? await query('SELECT d.id, d.name, d.size, d.created, d.checksum, l.expires, l.max_downloads, l.downloads, l.revoked FROM links l JOIN documents d ON l.document_id=d.id WHERE l.hash=?', hash(token)) : [];
+    const [doc] = valid ? await query('SELECT d.id, d.owner_id, d.name, d.size, d.created, d.checksum, l.expires, l.max_downloads, l.downloads, l.revoked FROM links l JOIN documents d ON l.document_id=d.id WHERE l.hash=?', hash(token)) : [];
+    res.locals.owner = doc?.owner_id || 'legacy';
     const status = linkStatus(doc);
     if (status !== 'active') {
       await event(query, req, doc?.name || '—', action, false);

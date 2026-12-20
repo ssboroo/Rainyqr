@@ -49,6 +49,14 @@ export async function openDatabase() {
     pending = result.then(() => {}, () => {});
     return result;
   }
-  await transaction(async () => {});
+  // Existing shared records stay separate from all Microsoft accounts.
+  await transaction(async query => {
+    for (const table of ['documents', 'events']) {
+      if (pool || !sqlite!.prepare('PRAGMA table_info(' + table + ')').all().some(col => col.name === 'owner_id')) {
+        await query("ALTER TABLE " + table + " ADD COLUMN " + (pool ? "IF NOT EXISTS " : "") + "owner_id TEXT NOT NULL DEFAULT 'legacy'");
+      }
+      await query('CREATE INDEX IF NOT EXISTS ' + table + '_owner ON ' + table + '(owner_id)');
+    }
+  });
   return transaction;
 }

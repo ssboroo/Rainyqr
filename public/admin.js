@@ -406,7 +406,7 @@ request('/api/brand').then(brand => {
   byId('outlook-login').hidden = !brand.outlook;
   byId('login-form').hidden = !!brand.outlook;
   if (new URLSearchParams(location.search).get('login') === 'failed') {
-    inform('Нэвтэрч чадсангүй. Байгууллагын Microsoft 365 хаягаа сонгоно уу.');
+    inform('Нэвтэрч чадсангүй. Outlook эсвэл Microsoft 365 хаягаа сонгоно уу.');
     history.replaceState(null, '', '/');
   }
    byId('organization').textContent = brand.organization; byId('settings-org').textContent = brand.organization; byId('qr-company').textContent = brand.organization; }).catch(() => {});

@@ -7,11 +7,11 @@ const graph = 'https://graph.microsoft.com/v1.0/me';
 const guid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 
 export function microsoft(env, origin: URL) {
-  const { MS_TENANT_ID: tenant, MS_CLIENT_ID: client_id, MS_CLIENT_SECRET: secret } = env;
-  if (!guid.test(tenant) || !guid.test(client_id) || !secret)
-    throw Error('Configure MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET');
+  const { MS_CLIENT_ID: client_id, MS_CLIENT_SECRET: secret } = env;
+  if (!guid.test(client_id) || !secret)
+    throw Error('Configure MS_CLIENT_ID, MS_CLIENT_SECRET');
   if (origin.protocol !== 'https:' && origin.hostname !== 'localhost') throw Error('Outlook requires HTTPS or localhost');
-  const base = 'https://login.microsoftonline.com/' + tenant + '/oauth2/v2.0/';
+  const base = 'https://login.microsoftonline.com/common/oauth2/v2.0/';
   const redirect_uri = origin.origin + '/auth/callback';
   const pending = new Map<string, { verifier: string, until: number }>();
   const options = { httpOnly: true, secure: origin.protocol === 'https:', sameSite: 'lax' as const, path: '/auth' };
@@ -45,14 +45,14 @@ export function microsoft(env, origin: URL) {
       const { access_token: token, expires_in } = await response.json();
       if (!token || !Number.isInteger(expires_in) || expires_in <= 60) throw Error('Invalid token');
       const expires = Date.now() + Math.min(3600, expires_in - 60) * 1000;
-      const me = await fetch(graph + '?$select=id,mail,userPrincipalName,userType', {
+      const me = await fetch(graph + '?$select=id,mail,userPrincipalName', {
         headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.timeout(15000), redirect: 'error'
       });
       if (!me.ok) throw Error('Profile unavailable');
       const profile = await me.json();
       const address = profile.mail || profile.userPrincipalName;
-      if (profile.userType !== "Member" || !validMailbox(address)) throw Error('Access denied');
-      return { token, address, expires };
+      if (typeof profile.id !== 'string' || !profile.id.trim() || !validMailbox(address)) throw Error('Access denied');
+      return { token, address, expires, owner: 'ms:' + profile.id };
     }
   };
 }
