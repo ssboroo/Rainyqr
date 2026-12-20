@@ -1,3 +1,4 @@
+import { microsoft, sendOutlook } from './outlook.ts';
 import express from 'express';
 import helmet from 'helmet';
 import multer from 'multer';
@@ -12,13 +13,15 @@ import { openDatabase } from './db.ts';
 const app = express();
 const env = process.env;
 const origin = new URL(env.PUBLIC_ORIGIN || 'http://localhost:8080');
+const outlook = env.AUTH_MODE === 'outlook' ? microsoft(env, origin) : null;
+if (env.AUTH_MODE && !outlook && env.AUTH_MODE !== 'demo') throw Error('Invalid AUTH_MODE');
 const production = env.NODE_ENV === 'production';
 if (origin.href !== origin.origin + '/' || !['https:', 'http:'].includes(origin.protocol)) throw new Error('Set PUBLIC_ORIGIN to an origin.');
 if (production && origin.protocol !== 'https:') throw new Error('Production requires HTTPS.');
 if (!/^[a-f\d]{64}$/i.test(env.QR_KEY || '')) throw new Error('Set QR_KEY to 32 random bytes in hex.');
-if (!/^[a-f\d]{32}:[a-f\d]{128}$/i.test(env.ADMIN_PASSWORD_HASH || '')) throw new Error('Set ADMIN_PASSWORD_HASH.');
+if (!outlook && !/^[a-f\d]{32}:[a-f\d]{128}$/i.test(env.ADMIN_PASSWORD_HASH || '')) throw new Error('Set ADMIN_PASSWORD_HASH.');
 const key = Buffer.from(env.QR_KEY!, 'hex');
-const [salt, passwordHash] = env.ADMIN_PASSWORD_HASH!.split(':').map(value => Buffer.from(value, 'hex'));
+const [salt, passwordHash] = (env.ADMIN_PASSWORD_HASH || '').split(':').map(value => Buffer.from(value, 'hex'));
 const time = 24 * 60 * 60 * 1000;
 const maxPDF = 10 * 1024 * 1024;
 const publicPath = fileURLToPath(new URL('../public/', import.meta.url));
@@ -28,7 +31,7 @@ const hash = (value: Buffer | string) => createHash('sha256').update(value).dige
 const randomToken = () => randomBytes(32).toString('base64url');
 const transaction = await openDatabase();
 const secure = origin.protocol === 'https:';
-const sessions = new Map<string, { csrf: string; expires: number }>();
+const sessions = new Map<string, { csrf: string; expires: number; token?: string; address?: string }>();
 
 function seal(token: string) {
   const iv = randomBytes(12);
@@ -122,7 +125,24 @@ app.use('/api/admin', (req, res, next) => {
 });
 
 const cookie = { httpOnly: true, secure, sameSite: 'strict' as const, path: '/' };
-app.post('/api/admin/login', rate(15 * 60000, 10), async (req, res) => {
+if (outlook) {
+  app.get('/auth/outlook', rate(60000, 20), outlook.start);
+  app.get('/auth/callback', async (req, res) => {
+    try {
+      const account = await outlook.finish(req, res);
+      await transaction(q => event(q, req, account.address, 'login', true));
+      sessions.delete(hash(sessionId(req) || ''));
+      const id = randomToken();
+      sessions.set(hash(id), { ...account, csrf: randomToken() });
+      res.cookie('rainy_session', id, { ...cookie, sameSite: 'lax', maxAge: account.expires - Date.now() });
+      return res.redirect(303, '/');
+    } catch {
+      await transaction(q => event(q, req, 'Outlook', 'login', false));
+      return res.redirect(303, '/?login=failed');
+    }
+  });
+}
+if (!outlook) app.post('/api/admin/login', rate(15 * 60000, 10), async (req, res) => {
   const password = req.body?.password;
   const user = req.body?.username;
   if (typeof password !== 'string' || password.length > 128) return res.status(400).json({ error: 'Нэвтрэх мэдээллээ шалгана уу.' });
@@ -161,7 +181,7 @@ app.get('/api/admin/state', async (_req, res) => {
       "SELECT occurred / 86400000 AS day, action, COUNT(*) AS count FROM events WHERE occurred>=? AND success=1 AND action IN ('open','download') GROUP BY occurred / 86400000, action",
       (today - 29) * time
     );
-    return { activity: activity.map(row => ({ day: Number(row.day), action: row.action, count: Number(row.count) })), mailFrom: mailer ? mailFrom : null, csrf: res.locals.session.csrf, demoEnds: Number(demo.started) + 30 * time, documents: documents.map(doc => ({ ...doc, status: linkStatus(doc) })), logs, totals: Object.fromEntries(totals.map(row => [row.action, Number(row.count)])) };
+    return { activity: activity.map(row => ({ day: Number(row.day), action: row.action, count: Number(row.count) })), outlook: !!outlook, mailFrom: outlook ? res.locals.session.address : mailer ? mailFrom : null, csrf: res.locals.session.csrf, demoEnds: outlook ? null : Number(demo.started) + 30 * time, documents: documents.map(doc => ({ ...doc, status: linkStatus(doc) })), logs, totals: Object.fromEntries(totals.map(row => [row.action, Number(row.count)])) };
   });
   res.json(state);
 });
@@ -179,9 +199,9 @@ app.post('/api/admin/documents', rate(60000, 12), upload.single('pdf'), async (r
   }
   const result = await transaction(async query => {
     const [demo] = await query('SELECT started FROM demo WHERE id=1');
-    if (Date.now() >= Number(demo.started) + 30 * time) return { status: 403, error: 'Demo хугацаа дууссан.' };
+    if (!outlook && Date.now() >= Number(demo.started) + 30 * time) return { status: 403, error: 'Demo хугацаа дууссан.' };
     const [count] = await query('SELECT COUNT(*) AS total FROM documents');
-    if (Number(count.total) >= 5) return { status: 409, error: 'Demo-д тав хүртэл PDF хадгална.' };
+    if (!outlook && Number(count.total) >= 5) return { status: 409, error: 'Demo-д тав хүртэл PDF хадгална.' };
     const id = randomUUID();
     await query('INSERT INTO documents VALUES (?, ?, ?, ?, ?, ?)', id, name, file.size, hash(file.buffer), file.buffer, Date.now());
     await query('INSERT INTO document_activity (document_id) VALUES (?)', id);
@@ -227,19 +247,29 @@ app.get('/api/admin/documents/:id/link', async (req, res) => {
 });
 
 app.post('/api/admin/documents/:id/email', rate(60000, 5), async (req, res) => {
-  if (!mailer) return res.status(503).json({ error: 'Байгууллагын имэйл илгээгч тохируулагдаагүй байна.' });
+  if (!outlook && !mailer) return res.status(503).json({ error: 'Байгууллагын имэйл илгээгч тохируулагдаагүй байна.' });
   const { to, message } = req.body || {};
   if (!validMailbox(to) || (message !== undefined && (typeof message !== 'string' || message.length > 1000))) {
     return res.status(400).json({ error: 'Нэг имэйл хаяг, 1000 хүртэл тэмдэгттэй зурвас оруулна уу.' });
   }
+  const attach = outlook && req.body?.delivery === 'pdf';
   const [doc] = await transaction(query => query(
-    'SELECT d.name, l.* FROM documents d JOIN links l ON l.document_id=d.id WHERE d.id=?', req.params.id
+    'SELECT d.name, d.checksum, ' + (attach ? 'd.pdf, ' : '') + 'l.* FROM documents d JOIN links l ON l.document_id=d.id WHERE d.id=?', req.params.id
   ));
   if (linkStatus(doc) !== 'active') return res.status(409).json({ error: 'Идэвхтэй QR шаардлагатай.' });
+  if (attach && doc.pdf.length > 2800000) return res.status(413).json({ error: '2.8 МБ-аас том PDF-г QR холбоосоор илгээнэ үү.' });
+  if (attach && hash(Buffer.from(doc.pdf)) !== doc.checksum) return res.status(409).json({ error: 'Файлын бүрэн бүтэн байдал алдагдсан.' });
   const url = linkURL(doc);
-  const text = [message?.trim(), organization + ' · ' + doc.name, url, 'Энэ QR холбоосыг авсан хүн бүр баримтыг үзэх боломжтой.'].filter(Boolean).join('\n\n');
+  const text = attach ? [message?.trim(), organization + ' · ' + doc.name].filter(Boolean).join('\n\n') : [message?.trim(), organization + ' · ' + doc.name, url, 'Энэ QR холбоосыг авсан хүн бүр баримтыг үзэх боломжтой.'].filter(Boolean).join('\n\n');
   let accepted = false;
   try {
+    if (outlook) {
+      const status = await sendOutlook(res.locals.session.token, to, 'PDF баримт · ' + doc.name, text,
+        attach ? doc.name : 'rainy-qr.png', attach ? 'application/pdf' : 'image/png',
+        attach ? doc.pdf : await QRCode.toBuffer(url, qrOptions));
+      accepted = status === 202;
+      if (status === 401) sessions.delete(res.locals.sessionId);
+    } else {
     const result = await mailer.sendMail({
       from: { name: organization, address: mailFrom },
       to: { name: '', address: to },
@@ -248,15 +278,16 @@ app.post('/api/admin/documents/:id/email', rate(60000, 5), async (req, res) => {
       attachments: [{ filename: 'rainy-qr.png', content: await QRCode.toBuffer(url, qrOptions), contentType: 'image/png' }]
     });
     accepted = result.accepted.length === 1;
+    }
   } catch (error) {
-    console.error('SMTP send failed', error.code || error.name);
+    console.error('Mail send failed', error.code || error.name);
   }
   try {
-    await transaction(query => event(query, req, doc.name, 'email', accepted));
+    await transaction(query => event(query, req, outlook ? res.locals.session.address + ' · ' + doc.name : doc.name, 'email', accepted));
   } catch (error) {
     console.error('Mail audit failed', error.code || error.name);
   }
-  if (!accepted) return res.status(502).json({ error: 'SMTP сервер имэйлийг хүлээн авсан эсэхийг баталгаажуулж чадсангүй.' });
+  if (!accepted) return res.status(502).json({ error: outlook ? 'Outlook илгээлтийг баталгаажуулсангүй. Илгээсэн хавтсаа шалгаад дахин нэвтэрнэ үү.' : 'SMTP сервер имэйлийг хүлээн авсан эсэхийг баталгаажуулж чадсангүй.' });
   res.sendStatus(204);
 });
 
@@ -270,7 +301,7 @@ app.post('/api/admin/documents/:id/link', async (req, res) => {
     const [doc] = await query('SELECT name FROM documents WHERE id=?', req.params.id);
     if (!doc) return 404;
     const [demo] = await query('SELECT started FROM demo WHERE id=1');
-    if (action !== 'revoke' && Date.now() >= Number(demo.started) + 30 * time) return 403;
+    if (!outlook && action !== 'revoke' && Date.now() >= Number(demo.started) + 30 * time) return 403;
     if (action === 'revoke') await query('UPDATE links SET revoked=1 WHERE document_id=?', req.params.id);
     if (action === 'rotate') await newLink(query, req.params.id, options);
     if (action === 'settings') await query('UPDATE links SET expires=?, max_downloads=? WHERE document_id=?', options!.expires, options!.max, req.params.id);
@@ -335,7 +366,7 @@ app.get('/api/public/:token/:action', rate(60000, 120), async (req, res) => {
 });
 
 app.get('/logo', (_req, res) => res.type('png').send(brand));
-app.get('/api/brand', (_req, res) => res.json({ organization: organization }));
+app.get('/api/brand', (_req, res) => res.json({ organization: organization, outlook: !!outlook }));
 app.get('/healthz', (_req, res) => res.json({ status: 'ok' }));
 app.get('/d/:token', (_req, res) => res.sendFile(publicPath + 'viewer.html'));
 const assetPath = fileURLToPath(new URL('../node_modules/', import.meta.url));
@@ -352,4 +383,4 @@ app.use((error, _req, res, _next) => {
   console.error('Request failed', error.code || error.name);
   res.status(500).json({ error: 'Серверт алдаа гарлаа.' });
 });
-app.listen(Number(env.PORT || 8080), env.HOST || '127.0.0.1');
+export const server = app.listen(Number(env.PORT || 8080), env.HOST || '127.0.0.1');

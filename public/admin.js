@@ -186,17 +186,19 @@ async function refresh() {
   byId('login').hidden = true;
   byId('dashboard').hidden = false;
   byId('loading').hidden = true;
-  const expired = state.demoEnds <= Date.now();
+  document.querySelector('.demo').textContent = state.outlook ? 'Outlook' : 'FREE DEMO';
+  byId('demo-info').hidden = state.outlook;
+  const expired = !state.outlook && state.demoEnds <= Date.now();
   byId('demo-info').textContent = (expired ? 'Демо хугацаа дууссан. Шинэ QR үүсгэх боломжгүй. ' :
     'Демо хүчинтэй хугацаа ' + date(state.demoEnds) + '. ') + 'Демо орчинд нууц баримт ашиглахгүй байхыг анхаарна уу.';
-  byId('add').disabled = expired || state.documents.length >= 5;
+  byId('add').disabled = expired || (!state.outlook && state.documents.length >= 5);
   byId('pdf-total').textContent = state.documents.length;
   byId('qr-total').textContent = state.documents.filter(doc => doc.status === 'active').length;
   byId('open-total').textContent = state.totals.open || 0;
   byId('download-total').textContent = state.totals.download || 0;
-  byId('capacity').textContent = state.documents.length + ' / 5 PDF · Баримт тус бүрийн тоолуур шинэчлэлтээс хойших мэдээлэл.';
+  byId('capacity').textContent = state.outlook ? state.documents.length + ' PDF' : state.documents.length + ' / 5 PDF · Баримт тус бүрийн тоолуур шинэчлэлтээс хойших мэдээлэл.';
   byId('settings-email').textContent = state.mailFrom || 'Тохируулаагүй';
-  byId('connection-status').textContent = location.protocol === 'https:' ? 'HTTPS холболт идэвхтэй' : 'HTTP холболт · Локал демо';
+  byId('connection-status').textContent = location.protocol === 'https:' ? 'HTTPS холболт идэвхтэй' : 'HTTP холболт · Локал';
   const select = byId('qr-select');
   const previous = select.value;
   select.replaceChildren(new Option('Баримт сонгоно уу', ''), ...state.documents.map(doc => new Option(doc.name + ' · ' + labels[doc.status], doc.id)));
@@ -242,10 +244,14 @@ async function showDocument(id) {
   const expiry = doc.expires ? new Date(Number(doc.expires)) : null;
   form.elements.expires.value = expiry ? new Date(expiry.getTime() - expiry.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : '';
   form.elements.maxDownloads.value = doc.max_downloads ?? '';
-  for (const button of form.querySelectorAll('button')) button.disabled = state.demoEnds <= Date.now();
+  for (const button of form.querySelectorAll('button')) button.disabled = !state.outlook && state.demoEnds <= Date.now();
   byId('revoke').disabled = doc.status === 'revoked';
   byId('qr-title').textContent = doc.name;
   byId('email-form').reset();
+  byId('delivery-options').hidden = !state.outlook;
+  byId('delivery').disabled = !state.outlook;
+  byId('delivery').options[0].disabled = doc.size > 2800000;
+  byId('delivery').value = doc.size > 2800000 ? 'qr' : 'pdf';
   byId('email-form').hidden = !state.mailFrom;
   byId('mail-from').textContent = state.mailFrom ? 'Илгээгч · ' + state.mailFrom : 'Байгууллагын SMTP тохиргоо шаардлагатай.';
   const area = byId('qr-area');
@@ -294,7 +300,7 @@ function submit(id, action, dialog) {
     if (button) button.disabled = true;
     run(() => action(event.currentTarget, button), dialog).finally(() => {
       if (button && button.closest('form')?.id !== 'settings-form') button.disabled = false;
-      if (button && button.closest('form')?.id === 'settings-form') button.disabled = state?.demoEnds <= Date.now();
+      if (button && button.closest('form')?.id === 'settings-form') button.disabled = !state?.outlook && state?.demoEnds <= Date.now();
     });
   });
 }
@@ -338,8 +344,10 @@ submit('email-form', async form => {
   const id = selected;
   await api('/documents/' + id + '/email', 'POST', Object.fromEntries(new FormData(form)));
   if (id === selected) {
+    const delivery = byId('delivery').value;
     form.reset();
-    inform('Имэйлийг SMTP сервер хүлээн авлаа.', manage);
+    byId('delivery').value = delivery;
+    inform(state.outlook ? 'Outlook илгээх хүсэлтийг хүлээн авлаа.' : 'Имэйлийг SMTP сервер хүлээн авлаа.', manage);
   }
 }, manage);
 byId('qr-card-download').onclick = () => run(async () => {
@@ -393,7 +401,15 @@ byId('logout').onclick = () => run(async () => {
   location.reload();
 });
 for (const button of document.querySelectorAll('[data-close]')) button.onclick = () => button.closest('dialog').close();
-request('/api/brand').then(brand => { byId('organization').textContent = brand.organization; byId('settings-org').textContent = brand.organization; byId('qr-company').textContent = brand.organization; }).catch(() => {});
+byId('outlook-login').onclick = () => location.assign('/auth/outlook');
+request('/api/brand').then(brand => {
+  byId('outlook-login').hidden = !brand.outlook;
+  byId('login-form').hidden = !!brand.outlook;
+  if (new URLSearchParams(location.search).get('login') === 'failed') {
+    inform('Нэвтэрч чадсангүй. Зөвшөөрөгдсөн байгууллагын хаягаа сонгоно уу.');
+    history.replaceState(null, '', '/');
+  }
+   byId('organization').textContent = brand.organization; byId('settings-org').textContent = brand.organization; byId('qr-company').textContent = brand.organization; }).catch(() => {});
 refresh().catch(error => {
   byId('loading').hidden = true;
   byId('login').hidden = false;

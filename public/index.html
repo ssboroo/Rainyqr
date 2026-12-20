@@ -13,7 +13,8 @@
 <section id="login" class="login-card" hidden>
   <div class="brand"><img src="/brand.png" alt=""><div>RAINY QR <small>SECURE</small></div></div>
   <h1>Админ нэвтрэх</h1>
-  <form id="login-form">
+  <button id="outlook-login" class="primary" hidden>Outlook-оор нэвтрэх</button>
+  <form id="login-form" hidden>
     <label>Нэвтрэх нэр<input name="username" autocomplete="username" required></label>
     <label>Нууц үг<input name="password" type="password" autocomplete="current-password" required></label>
     <button class="primary">Нэвтрэх</button>
@@ -98,7 +99,7 @@
         <header><h2>Орчны тохиргоо</h2></header>
         <dl class="settings-list">
           <div><dt>Байгууллагын нэр</dt><dd id="settings-org"></dd></div>
-          <div><dt>SMTP илгээгч</dt><dd id="settings-email"></dd></div>
+          <div><dt>Имэйл илгээгч</dt><dd id="settings-email"></dd></div>
           <div><dt>Графикийн үндсэн хугацаа</dt><dd><label><span class="sr-only">Графикийн үндсэн хугацаа</span><select id="default-period"><option value="7">7 хоног</option><option value="30">30 хоног</option></select></label></dd></div>
         </dl>
       </section>
@@ -108,7 +109,7 @@
 </div>
 <dialog id="upload-dialog">
   <header><h2>PDF оруулах</h2><button type="button" data-close aria-label="Хаах">×</button></header>
-  <p class="muted">10 MB хүртэлх PDF сонгоно уу. Демо орчинд нууц баримт бүү оруулаарай.</p>
+  <p class="muted">10 MB хүртэлх PDF сонгоно уу.</p>
   <form id="upload-form">
     <label>PDF файл<input type="file" name="pdf" accept="application/pdf,.pdf" required></label>
     <label>QR дуусах огноо, цаг<input type="datetime-local" name="expires"></label>
@@ -147,6 +148,13 @@
         <summary>Байгууллагын имэйлээр илгээх</summary>
         <p id="mail-from" class="muted"></p>
         <form id="email-form">
+          <div id="delivery-options" hidden>
+            <label>Илгээх хэлбэр<select name="delivery" id="delivery">
+              <option value="pdf">PDF хавсралт (2.8 МБ хүртэл)</option>
+              <option value="qr">QR зураг болон холбоос</option>
+            </select></label>
+            <small>Хавсралтыг буцаан хүчингүй болгох боломжгүй. QR холбоосыг авсан хүн бүр нээж болно.</small>
+          </div>
           <label>Хүлээн авагчийн имэйл<input name="to" type="email" required maxlength="254"></label>
           <label>Зурвас <span class="muted">(сонголтоор)</span><textarea name="message" maxlength="1000" rows="2"></textarea></label>
           <button class="primary">Имэйл илгээх</button>
